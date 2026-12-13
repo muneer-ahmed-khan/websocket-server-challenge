@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WebSocket Chat</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f1f4f8; color: #152a40; font: 1rem system-ui, sans-serif; }
+    main { width: min(100% - 2rem, 42rem); margin: clamp(1rem, 8vw, 5rem) auto; }
+    h1 { margin: 0 0 .5rem; }
+    form { display: flex; align-items: end; gap: .6rem; }
+    label { flex: 1; min-width: 0; font-weight: 600; }
+    input, button { font: inherit; padding: .65rem; border-radius: .4rem; }
+    input { width: 100%; margin-top: .35rem; border: 1px solid #78899b; }
+    button { border: 1px solid #234866; background: #234866; color: white; }
+    button:disabled { opacity: .65; }
+    #messages { height: clamp(12rem, 47vh, 30rem); overflow: auto; background: white;
+                border: 1px solid #78899b; border-radius: .4rem; padding: 1rem; }
+    #messages p { margin: 0 0 .65rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>WebSocket Chat</h1>
+    <form id="connection">
+      <label>Server URL<input id="url" value="ws://127.0.0.1:9001/" required></label>
+      <button id="connect">Connect</button>
+    </form>
+    <p id="status" role="status">Disconnected</p>
+    <section id="messages" role="log" aria-label="Chat messages"></section>
+    <form id="composer">
+      <label>Message<input id="message" autocomplete="off" required disabled></label>
+      <button id="send" disabled>Send</button>
+    </form>
+  </main>
+  <script>
+    const connectionForm = document.querySelector("#connection");
+    const composer = document.querySelector("#composer");
+    const url = document.querySelector("#url");
+    const connect = document.querySelector("#connect");
+    const status = document.querySelector("#status");
+    const messages = document.querySelector("#messages");
+    const input = document.querySelector("#message");
+    const send = document.querySelector("#send");
+    let socket;
+
+    function addMessage(author, text) {
+      const message = document.createElement("p");
+      const label = document.createElement("strong");
+      label.textContent = author + " ";
+      message.append(label, text);
+      messages.append(message);
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    connectionForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (socket && socket.readyState < WebSocket.CLOSING) {
+        connect.disabled = input.disabled = send.disabled = true;
+        status.textContent = "Disconnecting…";
+        socket.close();
+        return;
+      }
+      try {
+        socket = new WebSocket(url.value.trim());
+      } catch {
+        status.textContent = "Enter a valid WebSocket URL.";
+        return;
+      }
+      let failed = false;
+      url.disabled = true;
+      connect.textContent = "Disconnect";
+      status.textContent = "Connecting…";
+      socket.addEventListener("open", () => {
+        status.textContent = "Connected";
+        input.disabled = send.disabled = false;
+        input.focus();
+      });
+      socket.addEventListener("message", (message) => {
+        if (typeof message.data === "string") addMessage("Peer", message.data);
+      });
+      socket.addEventListener("error", () => {
+        failed = true;
+        status.textContent = "Connection failed. Check the server and URL.";
+      });
+      socket.addEventListener("close", () => {
+        url.disabled = connect.disabled = false;
+        input.disabled = send.disabled = true;
+        connect.textContent = "Connect";
+        if (!failed) status.textContent = "Disconnected";
+      });
+    });
+
+    composer.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!input.value.trim() || socket?.readyState !== WebSocket.OPEN) return;
+      socket.send(input.value);
+      addMessage("You", input.value);
+      input.value = "";
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+name: Dev container
+on:
+  push:
+    branches: [dev]
+permissions:
+  contents: read
+jobs:
+  deploy:
+    name: Build and smoke-test dev container
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Start the dev container
+        run: |
+          docker build -t websocket-server:dev .
+          docker run -d --name websocket-dev -p 127.0.0.1:9001:9001 websocket-server:dev
+      - name: Verify the WebSocket echo
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { setTimeout as delay } from "node:timers/promises";
+
+          let socket;
+          for (let attempt = 0; attempt < 20; attempt++) {
+            const candidate = new WebSocket("ws://127.0.0.1:9001/");
+            const connected = await new Promise(resolve => {
+              candidate.addEventListener("open", () => resolve(true), { once: true });
+              candidate.addEventListener("error", () => resolve(false), { once: true });
+            });
+            if (connected) {
+              socket = candidate;
+              break;
+            }
+            await delay(250);
+          }
+          assert.ok(socket, "Dev server did not accept a WebSocket upgrade");
+
+          try {
+            const echo = new Promise((resolve, reject) => {
+              const timer = setTimeout(() => reject(new Error("Echo timed out")), 5000);
+              socket.addEventListener("message", event => {
+                clearTimeout(timer);
+                resolve(event.data);
+              }, { once: true });
+            });
+            socket.send("dev smoke test");
+            assert.equal(await echo, "dev smoke test");
+          } finally {
+            socket.close();
+          }
+          JS
+      - name: Save image
+        run: docker save websocket-server:dev | gzip > websocket-server-dev.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: websocket-server-dev
+          path: websocket-server-dev.tar.gz
+          retention-days: 14
+      - name: Container logs
+        if: failure()
+        run: docker logs websocket-dev

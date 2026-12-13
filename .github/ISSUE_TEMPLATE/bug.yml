@@ -1,0 +1,16 @@
+name: Bug report
+description: Report unexpected WebSocket or chat behavior
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: How do you reproduce it?
+      description: Include your Python version, OS, client, and commands.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What did you expect, and what happened?
+    validations:
+      required: true
